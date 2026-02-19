@@ -9,10 +9,16 @@ public class ServerEndpoint {
 
     private final String host;
     private final int port;
+    private final String machineName;
 
     public ServerEndpoint(String host, int port) {
+        this(host, port, null);
+    }
+
+    public ServerEndpoint(String host, int port, String machineName) {
         this.host = host == null ? "" : host.trim();
         this.port = port;
+        this.machineName = machineName == null ? "" : machineName.trim();
     }
 
     public String getHost() {
@@ -21,6 +27,14 @@ public class ServerEndpoint {
 
     public int getPort() {
         return port;
+    }
+
+    public String getMachineName() {
+        return machineName;
+    }
+
+    public String getDisplayName() {
+        return machineName.isEmpty() ? host : machineName;
     }
 
     public boolean isValid() {
@@ -45,4 +59,3 @@ public class ServerEndpoint {
         return Objects.hash(host.toLowerCase(), port);
     }
 }
-

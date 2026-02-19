@@ -14,13 +14,14 @@ import java.util.List;
 import java.util.prefs.Preferences;
 
 /**
- * Dialogue de sélection (et scan) des serveurs disponibles.
+ * Dialogue de selection (et scan) des serveurs disponibles.
  */
 public class ServerSelectionDialog extends JDialog {
 
     private static final int DEFAULT_PORT = 8888;
     private static final int DEFAULT_TIMEOUT_MS = 200;
     private static final int DEFAULT_MAX_HOSTS = 512;
+    private static final int MANUAL_PROBE_TIMEOUT_MS = 800;
 
     private final Preferences prefs = Preferences.userNodeForPackage(ServerSelectionDialog.class);
 
@@ -66,11 +67,11 @@ public class ServerSelectionDialog extends JDialog {
         panel.setOpaque(false);
         panel.setBorder(BorderFactory.createEmptyBorder(15, 15, 0, 15));
 
-        JLabel titleLabel = new JLabel("Sélection du serveur");
+        JLabel titleLabel = new JLabel("Selection du serveur");
         titleLabel.setForeground(DarkTheme.TEXT_PRIMARY);
         titleLabel.setFont(DarkTheme.FONT_TITLE);
 
-        JLabel subtitleLabel = new JLabel("Scanner le réseau ou ajouter une adresse manuellement");
+        JLabel subtitleLabel = new JLabel("Scanner le reseau ou ajouter une adresse manuellement");
         subtitleLabel.setForeground(DarkTheme.TEXT_SECONDARY);
         subtitleLabel.setFont(DarkTheme.FONT_SUBTITLE);
 
@@ -119,7 +120,7 @@ public class ServerSelectionDialog extends JDialog {
                 BorderFactory.createEmptyBorder(15, 15, 15, 15)
         ));
 
-        JLabel titleLabel = new JLabel("Serveurs détectés");
+        JLabel titleLabel = new JLabel("Serveurs actifs detectes");
         titleLabel.setForeground(DarkTheme.TEXT_PRIMARY);
         titleLabel.setFont(DarkTheme.FONT_HEADING);
 
@@ -194,12 +195,9 @@ public class ServerSelectionDialog extends JDialog {
 
     private void loadDefaults() {
         int lastPort = prefs.getInt("lastPort", DEFAULT_PORT);
-        String lastHost = prefs.get("lastHost", "");
-
-        if (!lastHost.trim().isEmpty()) {
-            tableModel.addServer(new ServerEndpoint(lastHost, lastPort));
+        if (portSpinner != null) {
+            portSpinner.setValue(lastPort);
         }
-        tableModel.addServer(new ServerEndpoint("localhost", lastPort));
     }
 
     private void addManualServer() {
@@ -231,13 +229,15 @@ public class ServerSelectionDialog extends JDialog {
 
         String host = hostField.getText() == null ? "" : hostField.getText().trim();
         int port = (Integer) portField.getValue();
-        ServerEndpoint ep = new ServerEndpoint(host, port);
-        if (!ep.isValid()) {
-            JOptionPane.showMessageDialog(this, "Adresse/port invalide.", "Erreur", JOptionPane.ERROR_MESSAGE);
+
+        ServerEndpoint endpoint = ServerScanner.probeServer(host, port, MANUAL_PROBE_TIMEOUT_MS);
+        if (endpoint == null || !endpoint.isValid()) {
+            JOptionPane.showMessageDialog(this, "Serveur inactif ou inaccessible.", "Erreur", JOptionPane.ERROR_MESSAGE);
             return;
         }
-        tableModel.addServer(ep);
-        statusLabel.setText("Ajouté: " + ep);
+
+        tableModel.addServer(endpoint);
+        statusLabel.setText("Ajoute: " + endpoint.getHost() + ":" + endpoint.getPort());
     }
 
     private void connectSelected() {
@@ -258,12 +258,14 @@ public class ServerSelectionDialog extends JDialog {
         stopScan();
 
         int port = (Integer) portSpinner.getValue();
-        statusLabel.setText("Scan en cours sur le port " + port + "…");
+        statusLabel.setText("Scan en cours sur le port " + port + "...");
         progressBar.setVisible(true);
 
         scanButton.setEnabled(false);
         addButton.setEnabled(false);
         connectButton.setEnabled(false);
+
+        tableModel.clear();
 
         scanWorker = new SwingWorker<>() {
             @Override
@@ -279,10 +281,12 @@ public class ServerSelectionDialog extends JDialog {
 
                 try {
                     List<ServerEndpoint> endpoints = get();
-                    for (ServerEndpoint ep : endpoints) {
-                        tableModel.addServer(ep);
+                    tableModel.setServers(endpoints);
+                    if (endpoints.isEmpty()) {
+                        statusLabel.setText("Aucun serveur actif detecte");
+                    } else {
+                        statusLabel.setText(endpoints.size() + " serveur(s) actif(s) detecte(s)");
                     }
-                    statusLabel.setText(endpoints.size() + " serveur(s) détecté(s)");
                 } catch (Exception e) {
                     statusLabel.setText("Erreur scan: " + e.getMessage());
                 }
@@ -344,19 +348,38 @@ public class ServerSelectionDialog extends JDialog {
         right.setBorder(BorderFactory.createEmptyBorder(0, 8, 0, 8));
         right.setHorizontalAlignment(SwingConstants.RIGHT);
 
-        table.getColumnModel().getColumn(0).setPreferredWidth(420);
-        table.getColumnModel().getColumn(1).setPreferredWidth(120);
-        table.getColumnModel().getColumn(2).setPreferredWidth(120);
+        table.getColumnModel().getColumn(0).setPreferredWidth(260); // Machine
+        table.getColumnModel().getColumn(1).setPreferredWidth(300); // Adresse
+        table.getColumnModel().getColumn(2).setPreferredWidth(110); // Port
+        table.getColumnModel().getColumn(3).setPreferredWidth(120); // Type
 
         table.getColumnModel().getColumn(0).setCellRenderer(left);
-        table.getColumnModel().getColumn(1).setCellRenderer(right);
-        table.getColumnModel().getColumn(2).setCellRenderer(left);
+        table.getColumnModel().getColumn(1).setCellRenderer(left);
+        table.getColumnModel().getColumn(2).setCellRenderer(right);
+        table.getColumnModel().getColumn(3).setCellRenderer(left);
     }
 
     private static class ServerTableModel extends AbstractTableModel {
 
-        private final String[] columns = new String[]{"Adresse", "Port", "Type"};
+        private final String[] columns = new String[]{"Machine", "Adresse", "Port", "Type"};
         private final List<ServerEndpoint> servers = new ArrayList<>();
+
+        public void clear() {
+            servers.clear();
+            fireTableDataChanged();
+        }
+
+        public void setServers(List<ServerEndpoint> endpoints) {
+            servers.clear();
+            if (endpoints != null) {
+                for (ServerEndpoint ep : endpoints) {
+                    if (ep != null && ep.isValid() && !servers.contains(ep)) {
+                        servers.add(ep);
+                    }
+                }
+            }
+            fireTableDataChanged();
+        }
 
         public void addServer(ServerEndpoint ep) {
             if (ep == null || !ep.isValid()) return;
@@ -390,10 +413,12 @@ public class ServerSelectionDialog extends JDialog {
             ServerEndpoint ep = servers.get(rowIndex);
             switch (columnIndex) {
                 case 0:
-                    return ep.getHost();
+                    return ep.getDisplayName();
                 case 1:
-                    return ep.getPort();
+                    return ep.getHost();
                 case 2:
+                    return ep.getPort();
+                case 3:
                     return "PC Monitor";
                 default:
                     return "";

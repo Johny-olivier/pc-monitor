@@ -131,17 +131,17 @@ public class MonitoringServer {
                 return monitoringService.collectAndSerializeAll();
                 
             case "GET_SYSTEM":
-                // Nouvellement ajouté - retourne seulement système
+                // retourne seulement système
                 return monitoringService.collectAndSerializeSystem();
                 
             case "GET_NETWORK":
             case "NETWORK":
-                // Nouvellement ajouté - retourne seulement réseau
+                // retourne seulement réseau
                 return monitoringService.collectAndSerializeNetwork();
                 
             case "GET_INTERFACES":
             case "INTERFACES":
-                // Nouvellement ajouté - liste des interfaces réseau
+                // liste des interfaces réseau
                 return monitoringService.getAvailableInterfaces();
 
             case "GET_PROCESSES":

@@ -5,7 +5,7 @@ import com.pcmonitor.services.MonitoringService;
 
 /**
  * Point d'entrée de l'application serveur UNIFIÉ
- * Combine système (OSHI) + réseau (/proc/net/dev)
+ * Combine système (OSHI) + réseau (/proc/net/dev) + processus
  */
 public class ServerApplication {
     
@@ -22,13 +22,13 @@ public class ServerApplication {
         }
         
         System.out.println("╔═══════════════════════════════════════════════════════╗");
-        System.out.println("║  PC MONITOR SERVER - Système + Réseau (Unifié)       ║");
+        System.out.println("║  PC MONITOR SERVER - Système + Réseau + Processus     ║");
         System.out.println("╚═══════════════════════════════════════════════════════╝");
         System.out.println();
         
         // Utilisation du service unifié
-        MonitoringService unifiedService = new MonitoringService();
-        MonitoringServer server = new MonitoringServer(port, unifiedService);
+        MonitoringService service = new MonitoringService();
+        MonitoringServer server = new MonitoringServer(port, service);
         
         // Gestion de l'arrêt propre du serveur
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
